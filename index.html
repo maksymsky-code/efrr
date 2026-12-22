@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Контакт — пошук закладів</title>
+<style>
+:root{color-scheme:dark;--bg:#090909;--panel:#151515;--line:#333;--muted:#aaa;--fg:#f5f5f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:1050px;margin:auto;padding:32px 20px 60px}.top{display:flex;justify-content:space-between;margin-bottom:58px;font-size:12px;letter-spacing:.16em;font-weight:800}
+h1{font-size:clamp(38px,7vw,68px);line-height:1;letter-spacing:-.055em;margin:0 0 16px}.lead{max-width:620px;color:var(--muted);margin-bottom:32px}
+.search{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px}
+label{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:7px}
+input,select{width:100%;height:48px;border:1px solid #444;border-radius:9px;background:#0b0b0b;color:white;padding:0 12px;font:inherit}
+button{height:48px;border:0;border-radius:9px;padding:0 24px;background:#f4f4f4;color:#090909;font-weight:750;font:inherit;cursor:pointer;align-self:end}
+button:disabled{opacity:.5;cursor:wait}.note{font-size:12px;color:var(--muted);margin:13px 2px 38px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.head h2{font-size:19px;margin:0}.count{font-size:13px;color:var(--muted)}
+#status{color:var(--muted);padding:20px 2px;white-space:pre-wrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:19px;min-width:0}.card h3{margin:0 0 5px;font-size:18px}
+.kind,.address{color:var(--muted)}.kind{font-size:12px;margin-bottom:15px}.contacts{display:flex;flex-wrap:wrap;gap:8px}
+.contact{display:inline-flex;border:1px solid #414141;color:white;text-decoration:none;padding:8px 10px;border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+.contact:hover{background:#292929}.address{font-size:12px;margin-top:13px}footer{border-top:1px solid var(--line);margin-top:48px;padding-top:17px;color:#777;font-size:11px}
+@media(max-width:760px){.search{grid-template-columns:1fr 1fr}.search button{grid-column:1/-1}.grid{grid-template-columns:1fr}}
+@media(max-width:430px){.search{grid-template-columns:1fr}.search button{grid-column:auto}.wrap{padding:24px 15px}}
+</style></head>
+<body><main class="wrap">
+<header class="top"><span>КОНТАКТ / DIRECTORY</span><span style="color:#aaa">ПОШУК ЗАКЛАДІВ</span></header>
+<h1>Знайди заклад.<br>Зв’яжись напряму.</h1>
+<p class="lead">Кафе, спортзали, салони та інші місця. Показуємо лише заклади, для яких знайдено телефон, email або соціальну мережу.</p>
+<form class="search" id="searchForm">
+<div><label for="country">Країна</label><input id="country" value="Польща" required></div>
+<div><label for="city">Місто</label><input id="city" placeholder="Наприклад, Краків" required></div>
+<div><label for="category">Категорія</label><select id="category">
+<option value="all">Усі заклади</option><option value="cafe">Кафе та ресторани</option><option value="gym">Спортзали</option><option value="beauty">Салони краси</option><option value="shop">Магазини</option><option value="bar">Бари</option></select></div>
+<button id="submit" type="submit">Знайти</button></form>
+<p class="note">Дані з OpenStreetMap. Контакти відображаються лише тоді, коли вони внесені до відкритої бази.</p>
+<div class="head"><h2>Результати</h2><span class="count" id="count"></span></div>
+<div id="status" role="status" aria-live="polite">Введи країну та місто, щоб почати пошук.</div><div class="grid" id="results"></div>
+<footer>КОНТАКТ — незалежний пошуковий інтерфейс. Сайти закладів не відображаються; контакти не вигадуються.</footer>
+</main>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const status = message => { $('status').textContent = message; };
+ const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const get = (tags, ...keys) => { for (const key of keys) if (tags[key]) return String(tags[key]).trim(); return ''; };
+
+ function contactLinks(tags) {
+   const links = [];
+   const phone = get(tags,'contact:phone','phone');
+   const email = get(tags,'contact:email','email');
+   if (phone) links.push(`<a class="contact" href="tel:${escapeHtml(phone.replace(/[^\d+]/g,''))}">Телефон: ${escapeHtml(phone)}</a>`);
+   if (email) links.push(`<a class="contact" href="mailto:${escapeHtml(email)}">Email: ${escapeHtml(email)}</a>`);
+   const socials = [
+     ['Instagram',['contact:instagram','instagram'],'https://instagram.com/'],
+     ['Facebook',['contact:facebook','facebook'],'https://facebook.com/'],
+     ['TikTok',['contact:tiktok','tiktok'],'https://tiktok.com/@'],
+     ['Telegram',['contact:telegram','telegram'],'https://t.me/'],
+     ['YouTube',['contact:youtube','youtube'],'https://youtube.com/']
+   ];
+   for (const [label,keys,base] of socials) {
+     const value = get(tags,...keys);
+     if (!value) continue;
+     const url = /^https?:\/\//i.test(value) ? value : base + value.replace(/^@/,'');
+     links.push(`<a class="contact" href="${escapeHtml(url)}" target="_blank" rel="noopener">${label}</a>`);
+   }
+   return links;
+ }
+ function placeType(t) {
+   if(t.amenity==='cafe') return 'Кафе';
+   if(t.amenity==='restaurant') return 'Ресторан';
+   if(t.amenity==='fast_food') return 'Швидке харчування';
+   if(t.amenity==='gym'||t.leisure==='fitness_centre') return 'Спортзал';
+   if(t.amenity==='bar') return 'Бар';
+   if(t.amenity==='pub') return 'Паб';
+   if(t.shop==='hairdresser'||t.shop==='beauty') return 'Салон краси';
+   return t.shop ? 'Магазин' : 'Заклад';
+ }
+ function selectors(category) {
+   const cafe = ['["amenity"~"^(cafe|restaurant|fast_food)$"]'];
+   const gym = ['["leisure"="fitness_centre"]','["amenity"="gym"]'];
+   const beauty = ['["shop"~"^(beauty|hairdresser|cosmetics)$"]','["craft"="beautician"]'];
+   const shop = ['["shop"]'];
+   const bar = ['["amenity"~"^(bar|pub)$"]'];
+   const all = ['["amenity"~"^(cafe|restaurant|fast_food|pub|bar|gym)$"]','["leisure"="fitness_centre"]','["shop"]'];
+   return {all,cafe,gym,beauty,shop,bar}[category] || all;
+ }
+ async function fetchWithTimeout(url, options={}, ms=45000) {
+   const controller = new AbortController();
+   const timer = setTimeout(() => controller.abort(), ms);
+   try { return await fetch(url,{...options,signal:controller.signal}); }
+   finally { clearTimeout(timer); }
+ }
+ async function runSearch(event) {
+   event.preventDefault();
+   const city = $('city').value.trim(), country = $('country').value.trim();
+   if (!city || !country) { status('Вкажи країну та місто.'); return; }
+   $('results').innerHTML=''; $('count').textContent='';
+   $('submit').disabled=true; status('Крок 1/2: шукаємо місто…');
+   try {
+     const geoUrl='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(city+', '+country);
+     const geoResponse=await fetchWithTimeout(geoUrl,{headers:{'Accept-Language':'uk'}},20000);
+     if(!geoResponse.ok) throw new Error('Сервіс пошуку міста тимчасово не відповідає (HTTP '+geoResponse.status+'). Спробуй ще раз.');
+     const geo=await geoResponse.json();
+     if(!geo.length) throw new Error('Місто не знайдено. Перевір написання або введи назву латиницею.');
+     const box=geo[0].boundingbox.map(Number), south=box[0],north=box[1],west=box[2],east=box[3];
+     const bbox=`(${south},${west},${north},${east})`;
+     const clauses=selectors($('category').value).map(filter=>`nwr${filter}${bbox};`).join('');
+     const query=`[out:json][timeout:35];(${clauses});out center tags;`;
+     status('Крок 2/2: шукаємо заклади та контакти…');
+     const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+     let data=null,lastError=null;
+     for(const endpoint of endpoints) {
+       try {
+         const response=await fetchWithTimeout(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query)},50000);
+         if(!response.ok) throw new Error('HTTP '+response.status);
+         data=await response.json(); break;
+       } catch(error) { lastError=error; }
+     }
+     if(!data) throw new Error('Сервіс бази закладів не відповідає. '+(lastError?.name==='AbortError'?'Запит перевищив час очікування.':'Спробуй ще раз через хвилину.'));
+     const found=[],seen=new Set();
+     for(const element of (data.elements||[])) {
+       const tags=element.tags||{}, links=contactLinks(tags);
+       if(!links.length) continue;
+       const name=get(tags,'name','name:uk','brand')||'Заклад без назви';
+       const key=name+'|'+get(tags,'addr:street')+'|'+get(tags,'phone','contact:phone');
+       if(seen.has(key)) continue; seen.add(key);
+       const address=[get(tags,'addr:street'),get(tags,'addr:housenumber'),get(tags,'addr:city')].filter(Boolean).join(', ');
+       found.push({name,type:placeType(tags),links,address});
+     }
+     found.sort((a,b)=>a.name.localeCompare(b.name,'uk'));
+     $('count').textContent=found.length+' знайдено';
+     if(!found.length) status('У цьому місті не знайдено закладів із контактами в OpenStreetMap. Спробуй іншу категорію або інше написання міста.');
+     else {
+       status('Готово. Показано заклади, для яких знайдено хоча б один контакт.');
+       $('results').innerHTML=found.map(item=>`<article class="card"><h3>${escapeHtml(item.name)}</h3><div class="kind">${escapeHtml(item.type)}</div><div class="contacts">${item.links.join('')}</div>${item.address?`<div class="address">${escapeHtml(item.address)}</div>`:''}</article>`).join('');
+     }
+   } catch(error) {
+     status(error.name==='AbortError'?'Запит надто довго виконувався. Спробуй ще раз.':(error.message||'Сталася помилка під час пошуку.'));
+   } finally { $('submit').disabled=false; }
+ }
+ $('searchForm').addEventListener('submit',runSearch);
+})();
+</script></body></html>
